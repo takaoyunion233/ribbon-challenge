@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マイク動作確認</title>
+</head>
+<body style="text-align:center;padding:30px;font-family:sans-serif">
+<h1>🎀 マイク動作確認</h1>
+<button onclick="start()" style="font-size:24px;padding:20px">
+マイクスタート
+</button>
+<h2 id="status">準備完了</h2>
+<meter id="level" min="0" max="1" value="0" style="width:90%;height:40px"></meter>
+<script>
+async function start(){
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    const ctx = new AudioContext();
+    await ctx.resume();
+    const analyser = ctx.createAnalyser();
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const data = new Float32Array(analyser.fftSize);
+    document.getElementById('status').textContent = 'マイク接続成功！';
+    function update(){
+      analyser.getFloatTimeDomainData(data);
+      let peak = 0;
+      for(const x of data) peak = Math.max(peak, Math.abs(x));
+      document.getElementById('level').value = peak;
+      requestAnimationFrame(update);
+    }
+    update();
+  } catch(e){
+    document.getElementById('status').textContent = e.message;
+  }
+}
+</script>
+</body>
+</html>
