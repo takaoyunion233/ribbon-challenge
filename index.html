@@ -1,39 +1,13 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>マイク動作確認</title>
-</head>
-<body style="text-align:center;padding:30px;font-family:sans-serif">
-<h1>🎀 マイク動作確認</h1>
-<button onclick="start()" style="font-size:24px;padding:20px">
-マイクスタート
-</button>
-<h2 id="status">準備完了</h2>
-<meter id="level" min="0" max="1" value="0" style="width:90%;height:40px"></meter>
-<script>
-async function start(){
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
-    const ctx = new AudioContext();
-    await ctx.resume();
-    const analyser = ctx.createAnalyser();
-    ctx.createMediaStreamSource(stream).connect(analyser);
-    const data = new Float32Array(analyser.fftSize);
-    document.getElementById('status').textContent = 'マイク接続成功！';
-    function update(){
-      analyser.getFloatTimeDomainData(data);
-      let peak = 0;
-      for(const x of data) peak = Math.max(peak, Math.abs(x));
-      document.getElementById('level').value = peak;
-      requestAnimationFrame(update);
-    }
-    update();
-  } catch(e){
-    document.getElementById('status').textContent = e.message;
-  }
-}
-</script>
-</body>
-</html>
+<!DOCTYPE html><html lang="ja"><head><title>リボンチャレンジ</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:18px system-ui;background:#fff5fa;color:#38283a;text-align:center;max-width:650px;margin:auto;padding:18px}button,select{font:inherit;padding:12px;border:0;border-radius:14px;margin:5px;background:#eadcf5}button:disabled{opacity:.4}#grade{font-size:100px;font-weight:bold;line-height:1.1}section{background:white;border-radius:22px;padding:18px;margin:12px 0}#history{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}#history button{min-width:44px}small{display:block}input{width:70%}</style></head><body><h1>🎀 リボンチャレンジ v0.5</h1><small>ラケットでリボンを叩く音を一打ごとに評価・保存</small><section><select id="goal"><option>10</option><option>30</option><option>50</option><option value="0">自由練習</option></select><button id="start">練習スタート</button><button id="stop" disabled>終了</button><p id="status">ラケットが届かない安全な場所にスマホを置いてね</p><div id="grade">—</div><h2 id="msg">準備できたらスタート！</h2><p id="stats"></p><div id="history"></div></section><section><label>マイク感度 <input id="sens" type="range" min="0.02" max="0.25" step="0.01" value="0.04"></label><small>左にすると小さい音も検出します</small><label><input style="width:auto" type="checkbox" id="sound" checked> 音声で A・B・C を読み上げる</label><p>判定を修正：上の履歴をタップして A → B → C と変更</p><button id="save">記録を確認・保存</button><button id="past">過去の記録</button><button id="csv">全打撃のCSV出力</button><button id="manual">音が出なかった打撃をCとして記録</button><p id="sync">端末保存モード</p><button id="retry">保存状況を確認</button><div id="records"></div></section><small>試作版：音の評価であり、フォーム全体の評価ではありません。音が出ない打撃は検出できません。</small><script>
+const $=id=>document.getElementById(id), base={"A": [-0.09056839346885681, 0.16673876345157623, 0.9130653738975525], "B": [-0.24045676738023758, 0.1716197058558464, 0.9379735589027405], "C": [-0.7976082861423492, 0.15933050215244293, 1.0266461372375488]}; let sessionId=null, sessionDate=null; let model=JSON.parse(localStorage.getItem('ribbonModel')||'null')||JSON.parse(JSON.stringify(base)), data=[],ctx,stream,node,src,active=false,buf=[],pending=-1,last=-99999,clock=0,noise=.005,phase=0,prev=0; const colors={A:'#16834b',B:'#b47a00',C:'#5276c2'};
+let queue=JSON.parse(localStorage.getItem('ribbonQueue')||'{}'), busy=false;
+function enqueue(x,i){let id=sessionId+'-'+(i+1);queue[id]={id,session:sessionId,n:i+1,time:x.time,g:x.g,original:x.original||x.g,corrected:!!x.corrected,f:x.f};try{localStorage.setItem('ribbonQueue',JSON.stringify(queue));}catch(e){$('sync').textContent='端末保存失敗：'+e.message;return;}flush();}
+function flush(){if(busy)return;let batch=Object.values(queue).slice(0,100);$('sync').textContent=batch.length?'端末保存・シート未送信 '+Object.keys(queue).length+'件':'端末保存モード';if(!batch.length)return;if(!window.google?.script?.run){$('sync').textContent='端末保存・シート未送信 '+Object.keys(queue).length+'件';return;}busy=true;google.script.run.withSuccessHandler(()=>{for(let r of batch)if(JSON.stringify(queue[r.id])===JSON.stringify(r))delete queue[r.id];busy=false;try{localStorage.setItem('ribbonQueue',JSON.stringify(queue));}catch(e){$('sync').textContent='端末保存失敗';return;}flush();}).withFailureHandler(e=>{busy=false;$('sync').textContent='未送信 '+Object.keys(queue).length+'件：'+e.message;}).saveHits(batch);}
+$('retry').onclick=flush;setInterval(flush,15000);window.addEventListener('online',flush);flush();
+function persist(){if(!sessionId||!data.length)return;try{let r=JSON.parse(localStorage.getItem("ribbonHistory")||"[]");let entry={id:sessionId,date:sessionDate,grades:data.map(x=>x.g).join(""),hits:data.map(x=>({grade:x.g,time:x.time}))};let i=r.findIndex(x=>x.id===sessionId);if(i<0)r.push(entry);else r[i]=entry;localStorage.setItem("ribbonHistory",JSON.stringify(r));}catch(e){$("status").textContent="保存できません："+e.message}}
+function render(){let a=data.filter(x=>x.g==='A').length,b=data.filter(x=>x.g==='B').length,c=data.length-a-b,run=0,best=0;data.forEach(x=>{run=x.g==='A'?run+1:0;best=Math.max(best,run)});$('stats').textContent=`${data.length}回｜A ${a} B ${b} C ${c}｜A率 ${data.length?Math.round(a/data.length*100):0}%｜連続A ${best}`;$('history').replaceChildren();data.forEach((x,i)=>{let el=document.createElement('button');el.textContent=(i+1)+':'+x.g;el.style.color=colors[x.g];el.onclick=()=>{x.corrected=true;x.g='ABC'[('ABC'.indexOf(x.g)+1)%3];if(x.f)model[x.g]=model[x.g].map((v,j)=>v*.9+x.f[j]*.1);localStorage.setItem('ribbonModel',JSON.stringify(model));persist();enqueue(x,i);render()};$('history').append(el)})}
+function judge(z){let p=0,s=0,d=0;for(let i=0;i<z.length;i++){p=Math.max(p,Math.abs(z[i]));s+=z[i]**2;if(i)d+=(z[i]-z[i-1])**2}let rms=Math.sqrt(s/z.length),f=[Math.log10(p+1e-6),rms/(p+1e-6),Math.sqrt(d/(z.length-1))/(rms+1e-6)],scale=[.35,.10,.5];let g='ABC'.split('').sort((a,b)=>dist(a)-dist(b))[0];function dist(k){return f.reduce((s,v,i)=>s+((v-model[k][i])/scale[i])**2,0)}record(g,f);}
+function record(g,f=null){data.push({g,original:g,f,time:new Date().toISOString()});persist();enqueue(data[data.length-1],data.length-1);$('grade').textContent=g;$('grade').style.color=colors[g];$('msg').textContent={A:'いい打撃音！',B:'おしい！',C:'もう一回！'}[g];render();if($('sound').checked&&window.speechSynthesis){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance({A:'エー',B:'ビー',C:'シー'}[g]);u.lang='ja-JP';u.rate=1.15;speechSynthesis.speak(u)}if(+$('goal').value&&data.length>=+$('goal').value)stop()}
+function sample(v){buf.push(v);if(buf.length>2400)buf.shift();let t=clock++/16;if(pending>=0){pending++;if(pending>=1280){pending=-1;last=t;judge(buf.slice(-1600))}return}if(t-last<350 || (window.speechSynthesis && speechSynthesis.speaking))return;noise=.999*noise+.001*Math.abs(v);if(Math.abs(v)>Math.max(+$('sens').value,noise*7)&&buf.length>=320)pending=0}
+$('start').onclick=async()=>{$('start').disabled=true;try{if(!navigator.mediaDevices?.getUserMedia)throw Error('このページではマイクを使用できません。HTTPSのページをSafariで開いてください。');ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(e){if(e.name!=='OverconstrainedError')throw e;stream=await navigator.mediaDevices.getUserMedia({audio:true})};src=ctx.createMediaStreamSource(stream);node=ctx.createScriptProcessor(1024,1,1);let mute=ctx.createGain();mute.gain.value=0;src.connect(node);node.connect(mute).connect(ctx.destination);sessionId=Date.now().toString()+"-"+Math.random().toString(36).slice(2);sessionDate=new Date().toLocaleString("ja-JP");data=[];buf=[];pending=-1;last=-99999;phase=0;clock=0;noise=.005;active=true;node.onaudioprocess=e=>{if(!active)return;for(let v of e.inputBuffer.getChannelData(0)){phase+=16000;if(phase>=ctx.sampleRate){phase-=ctx.sampleRate;sample(v);if(!active)break}}};$('start').disabled=true;$('stop').disabled=false;$('status').textContent='測定中';render()}catch(e){stop();$('status').textContent=({NotAllowedError:'マイクが許可されていません。Safariの設定を確認してください。',NotFoundError:'マイクが見つかりません。',NotReadableError:'マイクを使用できません。他のアプリを閉じてください。'}[e.name]||e.message)}};
+function stop(){active=false;if(node)node.disconnect();if(stream)stream.getTracks().forEach(t=>t.stop());if(ctx&&ctx.state!=='closed')ctx.close();$('start').disabled=false;$('stop').disabled=true;$('status').textContent='練習終了'}$('stop').onclick=stop;$('save').onclick=()=>{persist();$('past').click()};$('past').onclick=()=>{$('records').replaceChildren();JSON.parse(localStorage.getItem('ribbonHistory')||'[]').slice(-20).reverse().forEach(r=>{let p=document.createElement('p');p.textContent=r.date+'：'+r.grades.length+'回 / '+['A','B','C'].map(g=>g+' '+[...r.grades].filter(x=>x===g).length+'回').join(' / ')+' ｜ '+[...r.grades].map((g,i)=>(i+1)+':'+g).join('　');$('records').append(p)})};$("manual").onclick=()=>{if(active)record("C")};$("csv").onclick=()=>{persist();let rows=[["session","hit","time","grade"]];for(let r of JSON.parse(localStorage.getItem("ribbonHistory")||"[]")){(r.hits||[]).forEach((h,i)=>rows.push([r.id,i+1,h.time,h.grade]))}let blob=new Blob(["\ufeff"+rows.map(r=>r.join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});let url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="ribbon_hits.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)};render();</script></body></html>
